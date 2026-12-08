@@ -28,7 +28,7 @@ jobs:
       - name: Install Dependencies
         working-directory: app
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npm install @capacitor/core @capacitor/android
           npm install -D @capacitor/cli
 
