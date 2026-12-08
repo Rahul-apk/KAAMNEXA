@@ -1,4 +1,4 @@
-name: Check KAAMNEXA ZIP
+name: Inspect KAAMNEXA Project
 
 on:
   workflow_dispatch:
@@ -6,9 +6,10 @@ on:
 jobs:
   inspect:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Inspect ZIP
+      - name: Inspect Project
         run: |
-          unzip -l "kaamnexa (4).zip" | head -60
+          unzip -p "kaamnexa (4).zip" package.json
