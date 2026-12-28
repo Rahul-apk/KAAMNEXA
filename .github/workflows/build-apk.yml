@@ -1,15 +1,25 @@
-
-name: Build KAAMNEXA APK
+name: Build KAAMNEXA Release APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      KEYSTORE_FILE: ${{ runner.temp }}/kaamnexa-release.jks
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -46,15 +56,72 @@ jobs:
         working-directory: app
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Prepare Release Signing
+        working-directory: app/android
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" \
+            -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("app/build.gradle")
+          s = p.read_text()
+
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("KEYSTORE_FILE"))
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+          """
+
+          if "signingConfigs {" not in s:
+              s = re.sub(r'(\bandroid\s*\{)', r'\1\n' + signing, s, count=1)
+
+          pattern = r'(buildTypes\s*\{\s*release\s*\{)'
+          if not re.search(pattern, s):
+              raise SystemExit("Release buildTypes block not found")
+
+          s = re.sub(pattern, r'\1\n            signingConfig signingConfigs.release',
+                     s, count=1)
+
+          run_number = __import__("os").environ["GITHUB_RUN_NUMBER"]
+          s = re.sub(r'versionCode\s+\d+',
+                     f'versionCode {100 + int(run_number)}', s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"',
+                     f'versionName "1.0.{run_number}"', s, count=1)
+
+          p.write_text(s)
+          PY
+
+      - name: Build Signed Release APK
         working-directory: app/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Upload APK
+      - name: Verify APK Signature
+        working-directory: app/android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          apksigner verify --verbose --print-certs "$APK"
+
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: KAAMNEXA-APK
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
-          
+          name: KAAMNEXA-Release-APK
+          path: app/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
