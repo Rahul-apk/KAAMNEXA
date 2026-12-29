@@ -15,7 +15,7 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      KEYSTORE_FILE: ${{ runner.temp }}/kaamnexa-release.jks
+      KEYSTORE_FILE: ${{ github.workspace }}/kaamnexa-release.jks
 
     steps:
       - name: Checkout
